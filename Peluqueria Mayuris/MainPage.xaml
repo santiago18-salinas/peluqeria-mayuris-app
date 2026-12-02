@@ -1,0 +1,11 @@
+﻿<ContentPage xmlns:local="clr-namespace:Peluqueria_Mayuris"
+             xmlns:components="clr-namespace:Peluqueria_Mayuris.Components"
+             x:Class="Peluqueria_Mayuris.MainPage">
+
+    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">
+        <BlazorWebView.RootComponents>
+            <RootComponent Selector="#app" ComponentType="{x:Type components:Routes}" />
+        </BlazorWebView.RootComponents>
+    </BlazorWebView>
+
+</ContentPage>

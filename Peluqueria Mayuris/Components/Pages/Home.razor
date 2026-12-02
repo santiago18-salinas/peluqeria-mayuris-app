@@ -1,0 +1,360 @@
+﻿@page "/"
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@using Peluqueria_Mayuris.Models
+@using Peluqueria_Mayuris.Services
+@using Plugin.LocalNotification
+@using Plugin.LocalNotification.Core.Models
+@inject DatabaseService DbService
+
+<style>
+    .salon-header {
+        background: linear-gradient(135deg, #6b2d5c 0%, #9b4d86 60%, #c478ad 100%);
+        color: #fff;
+        border-radius: 18px;
+        padding: 1.15rem 1.25rem;
+        box-shadow: 0 8px 20px rgba(107, 45, 92, 0.2);
+    }
+
+    .salon-sub {
+        color: rgba(255, 255, 255, 0.88);
+        font-size: 0.85rem;
+    }
+
+    .salon-card {
+        border: 1px solid #f0e4ec;
+        border-radius: 16px;
+        background-color: #ffffff;
+        box-shadow: 0 4px 14px rgba(45, 20, 40, 0.05);
+    }
+
+    .salon-filter-card {
+        border: 1px solid #ece6eb;
+        border-radius: 16px;
+        background-color: #faf7f9;
+    }
+
+    .preview-pill {
+        background-color: #fdf2f8;
+        border: 1px dashed #d89ec4;
+        color: #6b2d5c;
+        border-radius: 12px;
+        padding: 0.65rem 0.85rem;
+        font-size: 0.88rem;
+    }
+
+    .btn-salon {
+        background: linear-gradient(135deg, #7c2d69 0%, #a2488a 100%);
+        border: none;
+        color: #fff;
+        font-weight: 600;
+        border-radius: 12px;
+        padding: 0.7rem 1rem;
+    }
+
+        .btn-salon:hover,
+        .btn-salon:focus {
+            background: linear-gradient(135deg, #682358 0%, #8e3c78 100%);
+            color: #fff;
+        }
+
+    .cita-card {
+        border: 1px solid #f1e8ee;
+        border-left: 5px solid #8e3c78;
+        border-radius: 14px;
+        background-color: #fff;
+        box-shadow: 0 3px 10px rgba(45, 20, 40, 0.04);
+    }
+
+    .badge-tratamiento {
+        background-color: #f6e7f1;
+        color: #7c2d69;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 0.35rem 0.7rem;
+        font-size: 0.78rem;
+    }
+</style>
+
+<div class="container py-3 pb-5">
+    <!-- Encabezado del salón -->
+    <div class="salon-header mb-3 d-flex justify-content-between align-items-center">
+        <div>
+            <h4 class="mb-0 fw-bold">✨ Peluquería Mayuris</h4>
+            <div class="salon-sub">Agenda diaria y recordatorios automáticos</div>
+        </div>
+        <span class="badge rounded-pill bg-light text-dark px-3 py-2">
+            @CitasDelDia.Count() @(CitasDelDia.Count() == 1 ? "cita" : "citas") hoy
+        </span>
+    </div>
+
+    <!-- Formulario para nueva cita -->
+    <div class="card salon-card p-3 mb-4">
+        <h6 class="fw-bold mb-3" style="color: #6b2d5c;">Agendar nueva cita</h6>
+
+        @if (!string.IsNullOrEmpty(mensajeError))
+        {
+            <div class="alert alert-danger rounded-3 py-2 small">@mensajeError</div>
+        }
+        @if (!string.IsNullOrEmpty(mensajeExito))
+        {
+            <div class="alert alert-success rounded-3 py-2 small">@mensajeExito</div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">Nombre de la clienta</label>
+            <input type="text" class="form-control rounded-3" placeholder="Ej: Laura Gómez" @bind="nombreClienta" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">Tratamiento y duración</label>
+            <select class="form-select rounded-3" @onchange="CambiarTratamiento">
+                <option value="Repolarización">Repolarización — 1h 30m</option>
+                <option value="Blower">Blower — 1h</option>
+                <option value="Blower Inteligente">Blower Inteligente — 1h 30m</option>
+                <option value="Hidratación">Hidratación — 1h 30m</option>
+                <option value="Rayitos">Rayitos — 4h</option>
+                <option value="Laminado">Laminado — 2h 30m</option>
+            </select>
+        </div>
+
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label small fw-semibold text-secondary">Fecha</label>
+                <InputDate class="form-control rounded-3" @bind-Value="fechaCita" />
+            </div>
+            <div class="col-6">
+                <label class="form-label small fw-semibold text-secondary">Hora de inicio</label>
+                <input type="time" class="form-control rounded-3" value="@horaCitaTexto" @onchange="ActualizarHora" />
+            </div>
+        </div>
+
+        <!-- Vista previa de duración y hora estimada de salida -->
+        <div class="preview-pill mb-3 d-flex justify-content-between align-items-center">
+            <span>Duración: <strong>@FormatearDuracion(duracionMinutos)</strong></span>
+            <span>Salida aprox.: <strong>@HoraFinEstimada.ToString("hh:mm tt")</strong></span>
+        </div>
+
+        <button class="btn btn-salon w-100" @onclick="AgendarCita">
+            Guardar cita
+        </button>
+    </div>
+
+    <!-- Filtro por fecha -->
+    <div class="card salon-filter-card p-3 mb-3">
+        <label class="form-label small fw-bold text-secondary mb-2">Consultar citas por fecha</label>
+
+        <div class="d-flex gap-2 mb-2 align-items-center">
+            <button type="button"
+                    class="btn btn-sm rounded-3 @(fechaFiltro == Hoy ? "btn-salon" : "btn-outline-secondary")"
+                    @onclick="() => fechaFiltro = Hoy">
+                Hoy
+            </button>
+            <button type="button"
+                    class="btn btn-sm rounded-3 @(fechaFiltro == Hoy.AddDays(1) ? "btn-salon" : "btn-outline-secondary")"
+                    @onclick="() => fechaFiltro = Hoy.AddDays(1)">
+                Mañana
+            </button>
+            <InputDate class="form-control form-control-sm rounded-3" @bind-Value="fechaFiltro" />
+        </div>
+
+        <div class="small text-muted">
+            Agenda del <strong>@fechaFiltro.ToString("dd/MM/yyyy")</strong> ·
+            <strong>@CitasDelDia.Count()</strong> @(CitasDelDia.Count() == 1 ? "clienta" : "clientas")
+        </div>
+    </div>
+
+    <!-- Resultados filtrados -->
+    @if (!CitasDelDia.Any())
+    {
+        <div class="card salon-card p-4 text-center text-muted">
+            <div class="fs-4 mb-1">🗓️</div>
+            <div class="fw-semibold">Sin citas programadas</div>
+            <div class="small">No hay clientas agendadas para el @fechaFiltro.ToString("dd/MM/yyyy").</div>
+        </div>
+    }
+    else
+    {
+        @foreach (var cita in CitasDelDia)
+        {
+            <div class="card cita-card p-3 mb-2">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <div class="small fw-bold mb-1" style="color: #7c2d69;">
+                            🕒 @cita.FechaHoraInicio.ToString("hh:mm tt") — @cita.FechaHoraFin.ToString("hh:mm tt")
+                        </div>
+                        <div class="fs-6 fw-bold text-dark mb-1">
+                            @cita.NombreClienta
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge-tratamiento">@cita.Tratamiento</span>
+                            <span class="small text-muted">@FormatearDuracion(cita.DuracionMinutos)</span>
+                        </div>
+                    </div>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger rounded-3"
+                            @onclick="() => EliminarCita(cita)">
+                        Cancelar
+                    </button>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<Cita> todasLasCitas = new();
+
+    private DateOnly Hoy => DateOnly.FromDateTime(DateTime.Today);
+    private string nombreClienta = string.Empty;
+    private string tratamientoSeleccionado = "Repolarización";
+    private int duracionMinutos = 90;
+    private DateOnly fechaCita = DateOnly.FromDateTime(DateTime.Today);
+    private string horaCitaTexto = "09:00";
+    private TimeOnly horaCita = new TimeOnly(9, 0);
+
+    private DateOnly fechaFiltro = DateOnly.FromDateTime(DateTime.Today);
+    private string mensajeError = string.Empty;
+    private string mensajeExito = string.Empty;
+
+    private DateTime HoraFinEstimada => fechaCita.ToDateTime(ObtenerHoraActualParseada()).AddMinutes(duracionMinutos);
+
+    private IEnumerable<Cita> CitasDelDia => todasLasCitas
+        .Where(c => DateOnly.FromDateTime(c.FechaHoraInicio) == fechaFiltro)
+        .OrderBy(c => c.FechaHoraInicio);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            todasLasCitas = await DbService.ObtenerCitasAsync();
+        }
+        catch (Exception ex)
+        {
+            mensajeError = $"Error al cargar citas: {ex.Message}";
+        }
+    }
+
+    private void CambiarTratamiento(ChangeEventArgs e)
+    {
+        tratamientoSeleccionado = e.Value?.ToString() ?? "Repolarización";
+        duracionMinutos = tratamientoSeleccionado switch
+        {
+            "Blower" => 60,
+            "Repolarización" => 90,
+            "Blower Inteligente" => 90,
+            "Hidratación" => 90,
+            "Laminado" => 150,
+            "Rayitos" => 240,
+            _ => 90
+        };
+    }
+
+    private void ActualizarHora(ChangeEventArgs e)
+    {
+        var texto = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(texto))
+        {
+            horaCitaTexto = texto;
+            horaCita = ObtenerHoraActualParseada();
+        }
+    }
+
+    private TimeOnly ObtenerHoraActualParseada()
+    {
+        if (TimeOnly.TryParseExact(horaCitaTexto, new[] { "HH:mm", "H:mm", "HH:mm:ss" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTime))
+        {
+            return parsedTime;
+        }
+        if (TimeOnly.TryParse(horaCitaTexto, out var fallbackTime))
+        {
+            return fallbackTime;
+        }
+        return horaCita;
+    }
+
+    private static string FormatearDuracion(int minutos)
+    {
+        int horas = minutos / 60;
+        int resto = minutos % 60;
+        if (horas > 0 && resto > 0) return $"{horas}h {resto}m";
+        if (horas > 0) return $"{horas}h";
+        return $"{resto}m";
+    }
+
+    private async Task AgendarCita()
+    {
+        mensajeError = string.Empty;
+        mensajeExito = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(nombreClienta))
+        {
+            mensajeError = "Escribe el nombre de la clienta.";
+            return;
+        }
+
+        horaCita = ObtenerHoraActualParseada();
+
+        DateTime inicioNueva = fechaCita.ToDateTime(horaCita);
+        DateTime finNueva = inicioNueva.AddMinutes(duracionMinutos);
+
+        var citaCruzada = todasLasCitas.FirstOrDefault(c =>
+            inicioNueva < c.FechaHoraFin && finNueva > c.FechaHoraInicio);
+
+        if (citaCruzada != null)
+        {
+            mensajeError = $"Ya tienes a {citaCruzada.NombreClienta} ({citaCruzada.Tratamiento}) de {citaCruzada.FechaHoraInicio:hh:mm tt} a {citaCruzada.FechaHoraFin:hh:mm tt}.";
+            return;
+        }
+
+        var nuevaCita = new Cita
+        {
+            NombreClienta = nombreClienta.Trim(),
+            Tratamiento = tratamientoSeleccionado,
+            FechaHoraInicio = inicioNueva,
+            DuracionMinutos = duracionMinutos
+        };
+
+        await DbService.GuardarCitaAsync(nuevaCita);
+        await ProgramarRecordatorioAsync(nuevaCita);
+        todasLasCitas = await DbService.ObtenerCitasAsync();
+
+        fechaFiltro = fechaCita;
+        nombreClienta = string.Empty;
+        mensajeExito = "Cita guardada y recordatorio programado.";
+    }
+
+    private async Task EliminarCita(Cita cita)
+    {
+        await DbService.EliminarCitaAsync(cita);
+        LocalNotificationCenter.Current.Cancel(cita.Id);
+        todasLasCitas = await DbService.ObtenerCitasAsync();
+    }
+
+    private async Task ProgramarRecordatorioAsync(Cita cita)
+    {
+        if (await LocalNotificationCenter.Current.AreNotificationsEnabled() == false)
+        {
+            await LocalNotificationCenter.Current.RequestNotificationPermission();
+        }
+
+        DateTime horaAviso = cita.FechaHoraInicio.AddHours(-1);
+        if (horaAviso <= DateTime.Now)
+        {
+            return;
+        }
+
+        var request = new NotificationRequest
+        {
+            NotificationId = cita.Id,
+            Title = $"Cita en 1 hora: {cita.NombreClienta}",
+            Description = $"{cita.Tratamiento} a las {cita.FechaHoraInicio:hh:mm tt}",
+            Schedule = new()
+            {
+                NotifyTime = horaAviso
+            }
+        };
+
+        await LocalNotificationCenter.Current.Show(request);
+    }
+}
